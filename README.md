@@ -169,6 +169,6 @@ bash scripts/rename_workspace.sh
 ```
 Or in your terminal:
 ```bash
-cd /Users/moty/Documents/antigravity
+cd /path/to/parent_directory
 mv wise-planck LocalSafeKidsEngine
 ```

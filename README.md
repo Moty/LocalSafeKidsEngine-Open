@@ -172,3 +172,16 @@ Or in your terminal:
 cd /path/to/parent_directory
 mv wise-planck LocalSafeKidsEngine
 ```
+
+---
+
+## 🛡️ Responsible AI & Safety Research Disclaimer
+
+This repository contains synthetic benchmark data strictly designed for evaluating and validating child safety classification filters, content moderation systems, and parental protection mechanisms. All benchmark samples are non-operational synthetic prompts intended solely for automated defense validation.
+
+---
+
+## 📄 License
+
+This project is licensed under the [MIT License](LICENSE).
+

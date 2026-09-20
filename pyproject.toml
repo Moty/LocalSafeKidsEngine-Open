@@ -1,0 +1,35 @@
+[build-system]
+requires = ["setuptools>=61.0"]
+build-backend = "setuptools.build_meta"
+
+[project]
+name = "localsafekids"
+version = "0.1.0"
+description = "High-performance hybrid kids traffic analysis engine powered by TypeSafe.AI (Jev) and Apple Silicon M4 local SLMs"
+readme = "README.md"
+requires-python = ">=3.10"
+dependencies = [
+    "pydantic>=2.0",
+    "rich>=13.0",
+]
+
+[project.optional-dependencies]
+typesafe = [
+    "typesafe-sdk>=0.1.0",
+]
+mlx = [
+    "mlx>=0.20.0",
+    "mlx-lm>=0.20.0",
+]
+unsloth = [
+    "unsloth>=2024.8",
+    "torch>=2.2.0",
+    "transformers>=4.40.0",
+    "datasets>=2.18.0",
+    "peft>=0.10.0",
+    "bitsandbytes>=0.43.0",
+    "trl>=0.8.0",
+]
+dev = [
+    "pytest>=8.0.0",
+]

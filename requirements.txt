@@ -1,0 +1,13 @@
+# Core PoC dependencies
+pydantic>=2.0.0
+rich>=13.0.0
+
+# Optional / Feature dependencies:
+# TypeSafe.AI official Python SDK
+# pip install typesafe-sdk
+
+# Apple Silicon local inference / training (M4 Mac Mini)
+# pip install mlx mlx-lm
+
+# Cloud / GPU / Unsloth training dependencies
+# pip install unsloth torch transformers datasets peft bitsandbytes trl

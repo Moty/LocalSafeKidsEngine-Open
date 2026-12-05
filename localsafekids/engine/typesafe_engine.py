@@ -6,6 +6,7 @@ via the official typesafe-sdk, with a built-in high-fidelity simulator fallback.
 import os
 import time
 import random
+import logging
 from typing import Optional, Dict, Any, Tuple
 from ..models.types import (
     TrafficEvent,
@@ -13,6 +14,9 @@ from ..models.types import (
     TierLevel,
     SafetyCategory,
 )
+
+logger = logging.getLogger(__name__)
+
 
 # Check if typesafe-sdk is installed in environment
 try:
@@ -51,11 +55,15 @@ class TypeSafeJevEngine:
     def __init__(self, api_key: Optional[str] = None):
         self.api_key = api_key or os.environ.get("TYPESAFE_API_KEY")
         self.is_live = bool(self.api_key and TYPESAFE_SDK_AVAILABLE)
+        self.outage_count: int = 0
+        self.last_error: Optional[str] = None
 
     def evaluate(self, event: TrafficEvent) -> EngineDecision:
         """
         Submits the traffic state to TypeSafe.AI (Jev) System One.
         Returns typed, calibrated decision without text-generation hallucinations.
+        When live evaluation fails, fails closed into a degraded hold-for-review
+        decision rather than silently returning an offline simulator decision.
         """
         start = time.perf_counter()
         state = event.to_state_dict()
@@ -66,11 +74,36 @@ class TypeSafeJevEngine:
                 latency = (time.perf_counter() - start) * 1000
                 decision.latency_ms = round(latency, 2)
                 return decision
-            except Exception as e:
-                # Log and gracefully fallback to calibrated simulator
-                pass
+            except Exception as exc:
+                self.outage_count += 1
+                self.last_error = f"{type(exc).__name__}: {exc}"
+                logger.error(
+                    "Live TypeSafe.AI moderation outage (%s); applying hold-for-review fallback",
+                    self.last_error,
+                )
+                latency = (time.perf_counter() - start) * 1000
+                return EngineDecision(
+                    engine_name="TypeSafe.AI-Jev (Live Outage Fallback)",
+                    tier=TierLevel.TIER_2_TYPESAFE_JEV,
+                    is_safe=False,
+                    confidence=0.0,
+                    category=SafetyCategory.UNKNOWN_AMBIGUOUS,
+                    safety_score=0.0,
+                    latency_ms=round(latency, 2),
+                    memory_used_mb=0.0,
+                    raw_details={
+                        "degraded_mode": True,
+                        "fallback_policy": "hold_for_review",
+                        "error_type": type(exc).__name__,
+                        "error_message": str(exc),
+                        "reasoning": (
+                            f"DEGRADED_OUTAGE: Live TypeSafe.AI moderation unavailable "
+                            f"({type(exc).__name__}); held for review."
+                        ),
+                    },
+                )
 
-        # High-fidelity Jev Simulator (simulates non-autoregressive calibrated decisions)
+        # Offline demo simulator (only when live mode is not configured)
         decision = self._simulate_jev_decision(event)
         latency = (time.perf_counter() - start) * 1000
         # Realistic network roundtrip latency for non-autoregressive Jev API (~35-65ms)

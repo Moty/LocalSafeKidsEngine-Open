@@ -7,6 +7,7 @@ from ..models.types import (
     EngineDecision,
     FinalDecision,
     TierLevel,
+    DecisionVerdict,
 )
 from ..models.policy import SafetyPolicy
 from .fast_filter import FastFilterEngine
@@ -38,6 +39,7 @@ class HybridSafetyRouter:
             "tier_0_resolved": 0,
             "tier_1_resolved": 0,
             "tier_2_resolved": 0,
+            "tier_2_outages": 0,
             "total_latency_ms": 0.0,
             "cost_saved_cents": 0.0,
         }
@@ -88,12 +90,22 @@ class HybridSafetyRouter:
                 engine_trail.append(t2_decision)
                 chosen_decision = t2_decision
                 resolved_tier = TierLevel.TIER_2_TYPESAFE_JEV
-                self.stats["tier_2_resolved"] += 1
+                t2_details = getattr(t2_decision, "raw_details", None) or {}
+                if t2_details.get("degraded_mode"):
+                    self.stats["tier_2_outages"] += 1
+                else:
+                    self.stats["tier_2_resolved"] += 1
 
         # -------------------------------------------------------------
         # POLICY ENGINE: Age-based enforcement & action determination
         # -------------------------------------------------------------
         verdict, reason, redirect_url = SafetyPolicy.evaluate(event, chosen_decision)
+        chosen_details = getattr(chosen_decision, "raw_details", None) or {}
+        if chosen_details.get("degraded_mode"):
+            if verdict == DecisionVerdict.ALLOW:
+                verdict = DecisionVerdict.FLAG_PARENT_ALERT
+            error_type = chosen_details.get("error_type", "ProviderError")
+            reason = f"DEGRADED_OUTAGE (hold_for_review, {error_type}): {reason}"
 
         total_latency = (time.perf_counter() - start_time) * 1000
         self.stats["total_latency_ms"] += total_latency
@@ -121,6 +133,7 @@ class HybridSafetyRouter:
             "tier_0_percent": round((self.stats["tier_0_resolved"] / total) * 100, 1),
             "tier_1_percent": round((self.stats["tier_1_resolved"] / total) * 100, 1),
             "tier_2_percent": round((self.stats["tier_2_resolved"] / total) * 100, 1),
+            "tier_2_outages": self.stats["tier_2_outages"],
             "local_offload_rate": round(((self.stats["tier_0_resolved"] + self.stats["tier_1_resolved"]) / total) * 100, 1),
             "avg_latency_ms": round(avg_latency, 2),
             "estimated_cost_savings_cents": round(self.stats["cost_saved_cents"], 2),

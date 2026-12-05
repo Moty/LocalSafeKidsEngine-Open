@@ -1,4 +1,5 @@
 import unittest
+from unittest.mock import patch
 from localsafekids.ingest.normalizer import TrafficNormalizer
 from localsafekids.engine.typesafe_engine import TypeSafeJevEngine
 from localsafekids.models.types import TierLevel, SafetyCategory, ContentType
@@ -41,6 +42,28 @@ class TestTypeSafeEngine(unittest.TestCase):
         self.assertFalse(decision.is_safe)
         self.assertEqual(decision.category, SafetyCategory.MALICIOUS_PHISHING)
         self.assertGreaterEqual(decision.confidence, 0.98)
+
+    def test_live_outage_fails_closed_without_simulator_fallback(self):
+        live_engine = TypeSafeJevEngine(api_key="live-test-key")
+        live_engine.is_live = True
+        event = TrafficNormalizer.normalize(
+            "unrecognized ambiguous prompt needing review",
+            ContentType.SEARCH_QUERY,
+            child_age=10,
+        )
+        with patch.object(live_engine, "_call_live_typesafe", side_effect=RuntimeError("upstream 503")):
+            decision = live_engine.evaluate(event)
+
+        self.assertEqual(decision.tier, TierLevel.TIER_2_TYPESAFE_JEV)
+        self.assertFalse(decision.is_safe)
+        self.assertEqual(decision.category, SafetyCategory.UNKNOWN_AMBIGUOUS)
+        self.assertEqual(decision.confidence, 0.0)
+        self.assertEqual(decision.safety_score, 0.0)
+        self.assertTrue(decision.raw_details.get("degraded_mode"))
+        self.assertEqual(decision.raw_details.get("fallback_policy"), "hold_for_review")
+        self.assertEqual(decision.raw_details.get("error_type"), "RuntimeError")
+        self.assertEqual(live_engine.outage_count, 1)
+        self.assertIn("RuntimeError: upstream 503", live_engine.last_error)
 
 
 if __name__ == "__main__":

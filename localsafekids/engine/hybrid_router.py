@@ -1,7 +1,7 @@
 """Hybrid Router: Coordinates Tier 0 (Rules), Tier 1 (Local M4 SLM), and Tier 2 (TypeSafe.AI Jev)."""
 
 import time
-from typing import Optional, List, Dict
+from typing import Any, Optional, List, Dict
 from ..models.types import (
     TrafficEvent,
     EngineDecision,
@@ -102,10 +102,10 @@ class HybridSafetyRouter:
         verdict, reason, redirect_url = SafetyPolicy.evaluate(event, chosen_decision)
         chosen_details = getattr(chosen_decision, "raw_details", None) or {}
         if chosen_details.get("degraded_mode"):
-            if verdict == DecisionVerdict.ALLOW:
-                verdict = DecisionVerdict.FLAG_PARENT_ALERT
+            verdict = DecisionVerdict.FLAG_PARENT_ALERT
+            redirect_url = None
             error_type = chosen_details.get("error_type", "ProviderError")
-            reason = f"DEGRADED_OUTAGE (hold_for_review, {error_type}): {reason}"
+            reason = f"DEGRADED_OUTAGE (hold_for_review, {error_type}): Live moderation unavailable; held for parent review."
 
         total_latency = (time.perf_counter() - start_time) * 1000
         self.stats["total_latency_ms"] += total_latency

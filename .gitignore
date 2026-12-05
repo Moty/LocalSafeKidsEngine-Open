@@ -34,7 +34,7 @@ pip-wheel-metadata/
 htmlcov/
 
 # Local Model Weights & Adapters
-models/
+/models/
 adapters/
 *.gguf
 *.bin

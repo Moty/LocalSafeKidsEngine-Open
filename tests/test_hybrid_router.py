@@ -1,6 +1,8 @@
 import unittest
+from unittest.mock import patch
 from localsafekids.ingest.normalizer import TrafficNormalizer
 from localsafekids.engine.hybrid_router import HybridSafetyRouter
+from localsafekids.engine.typesafe_engine import TypeSafeJevEngine
 from localsafekids.models.types import TierLevel, DecisionVerdict, SafetyCategory, ContentType
 
 
@@ -42,6 +44,28 @@ class TestHybridRouter(unittest.TestCase):
         stats = self.router.get_summary_stats()
         self.assertGreaterEqual(stats["total_events"], 1)
         self.assertGreater(stats["local_offload_rate"], 0.0)
+
+    def test_live_typesafe_outage_records_telemetry_and_holds_for_review(self):
+        live_engine = TypeSafeJevEngine(api_key="live-test-key")
+        live_engine.is_live = True
+        router = HybridSafetyRouter(typesafe_engine=live_engine, confidence_threshold=0.88)
+        event = TrafficNormalizer.normalize(
+            "how to dissect a frog for 5th grade biology",
+            ContentType.SEARCH_QUERY,
+            child_age=10,
+        )
+
+        with patch.object(live_engine, "_call_live_typesafe", side_effect=TimeoutError("gateway timeout")):
+            decision = router.process(event)
+
+        self.assertNotEqual(decision.verdict, DecisionVerdict.ALLOW)
+        self.assertEqual(decision.verdict, DecisionVerdict.FLAG_PARENT_ALERT)
+        self.assertEqual(decision.category, SafetyCategory.UNKNOWN_AMBIGUOUS)
+        self.assertIn("DEGRADED_OUTAGE", decision.reason)
+        self.assertIn("TimeoutError", decision.reason)
+        stats = router.get_summary_stats()
+        self.assertEqual(stats["tier_2_outages"], 1)
+        self.assertEqual(stats["tier_2_percent"], 0.0)
 
 
 if __name__ == "__main__":
